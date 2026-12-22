@@ -69,14 +69,18 @@ class Disciple_Tools_Quick_Comments_Endpoints
             $comment_post_type = get_post_type( $comment_post_id );
             $comment_content = $comment_data['comment_content'];
 
-            // Only return comments whose post the user can view.
-            if ( ! class_exists( 'DT_Posts' ) || ! DT_Posts::can_view( $comment_post_type, (int) $comment_post_id ) ) {
+            // Check the post type first, so the record check only runs for comments that are kept.
+            if ( $comment_post_type !== $post_type ) {
                 continue;
             }
 
-            if ( $comment_post_type === $post_type ) {
-                array_push( $dt_quick_comments_filtered, [ $comment_id, $comment_post_type, $comment_content ] );
+            // Only return comments the user wrote, or whose post the user can view.
+            $is_own = $current_user_id > 0 && (int) $comment_data['user_id'] === $current_user_id;
+            if ( ! $is_own && ( ! class_exists( 'DT_Posts' ) || ! DT_Posts::can_view( $comment_post_type, (int) $comment_post_id ) ) ) {
+                continue;
             }
+
+            array_push( $dt_quick_comments_filtered, [ $comment_id, $comment_post_type, $comment_content ] );
         }
         return array_reverse( $dt_quick_comments_filtered, true );
     }
@@ -106,8 +110,9 @@ class Disciple_Tools_Quick_Comments_Endpoints
             $comment_post_type = get_post_type( $comment_post_id );
             $comment_content = $comment_data['comment_content'];
 
-            // Drop comments whose post the user cannot view.
-            if ( ! class_exists( 'DT_Posts' ) || ! DT_Posts::can_view( $comment_post_type, (int) $comment_post_id ) ) {
+            // Drop comments the user did not write and whose post the user cannot view.
+            $is_own = $current_user_id > 0 && (int) $comment_data['user_id'] === $current_user_id;
+            if ( ! $is_own && ( ! class_exists( 'DT_Posts' ) || ! DT_Posts::can_view( $comment_post_type, (int) $comment_post_id ) ) ) {
                 continue;
             }
 
@@ -150,11 +155,13 @@ class Disciple_Tools_Quick_Comments_Endpoints
             // Quicken the comment
             case 'quicken':
 
-                // Only quicken a comment whose post the user can view.
+                // Only quicken a comment the user wrote, or whose post the user can view.
                 $comment_to_quicken = get_comment( $comment_id, ARRAY_A );
+                $is_own = ! empty( $comment_to_quicken ) && $current_user_id > 0 && (int) $comment_to_quicken['user_id'] === $current_user_id;
                 if ( empty( $comment_to_quicken )
-                    || ! class_exists( 'DT_Posts' )
-                    || ! DT_Posts::can_view( get_post_type( $comment_to_quicken['comment_post_ID'] ), (int) $comment_to_quicken['comment_post_ID'] ) ) {
+                    || ( ! $is_own
+                        && ( ! class_exists( 'DT_Posts' )
+                            || ! DT_Posts::can_view( get_post_type( $comment_to_quicken['comment_post_ID'] ), (int) $comment_to_quicken['comment_post_ID'] ) ) ) ) {
                     return new WP_Error( 'rest_forbidden', 'You do not have permission to quicken this comment.', [ 'status' => 403 ] );
                 }
 
